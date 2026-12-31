@@ -1,13 +1,14 @@
 # TempMonitor V1.0
 
-<p align="center">
-  <strong>Fluke TiS55+ 红外热像仪温度监控 &amp; R&amp;S CMW500 LTE RRC 连接状态持续采集系统</strong><br/>
-  <em>Continuous Thermal Monitoring (Fluke TiS55+) &amp; R&amp;S CMW500 LTE RRC State Logger — Built with C# / .NET 8 / WinUI 3</em>
-</p>
+> **Fluke TiS55+ 红外热像仪温度监控 & R&S CMW500 LTE RRC 连接状态持续采集系统**  
+> Continuous Thermal Monitoring (Fluke TiS55+) & R&S CMW500 LTE RRC State Logger.
 
-<p align="center">
-  <a href="#简体中文">简体中文</a> · <a href="#english">English</a>
-</p>
+![Platform](https://img.shields.io/badge/platform-Windows-0078D6)
+![.NET](https://img.shields.io/badge/.NET-8.0--windows%20(WinUI%203)-512BD4)
+![Language](https://img.shields.io/badge/language-C%23-239120)
+![UI](https://img.shields.io/badge/UI-WinUI%203-0078D6)
+
+[简体中文](#简体中文) · [English](#english)
 
 ---
 
