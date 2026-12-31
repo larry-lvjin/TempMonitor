@@ -27,6 +27,16 @@
 - **严格 4 列实时 Excel 输出**：界面表格与 Excel（`.xlsx` + 同步 `.csv` 备份）严格统一为 4 列：`Temp_MAX` | `Temp_MIN` | `ΔT`（动态公式 `=A-B`）| `CMW500连接状态`。
 - **单 EXE 自包含发布**：支持 `win-x64` 自包含单文件打包（ReadyToRun + 单文件压缩），交付给测试机只需 1 个 `TempMonitor.exe`。
 
+### 运行界面预览（模拟运行）
+
+**实时监控页**（每 30 秒自动采集 `Temp_MAX` / `Temp_MIN` / `ΔT` 与 CMW500 RRC 状态，绿色 **`连接`** / 红色 **`断开`**）：
+
+![TempMonitor 实时监控模拟运行界面](doc/images/monitor-running.png)
+
+**设置页**（Windows 11 Fluent 卡片式配置最大 `ΔT` 保留目录与 Excel 报告路径）：
+
+![TempMonitor 设置界面](doc/images/settings.png)
+
 ---
 
 ## 2. 系统架构与数据流原理
@@ -142,7 +152,10 @@ TempMonitor/
 ├── .gitignore / .gitattributes          # 过滤 bin/obj/.vs/pdb 等构建产物
 ├── README.md                            # 中英文双语技术文档
 ├── doc/
-│   └── TempMonitor设置.xlsx              # 报告模板与配置参考
+│   ├── TempMonitor设置.xlsx              # 报告模板与配置参考
+│   └── images/                          # README 界面运行截图
+│       ├── monitor-running.png
+│       └── settings.png
 └── src/
     ├── TempMonitor.slnx                 # Visual Studio 解决方案（默认启动 TempMonitor）
     ├── TempMonitor.ico                  # 全程序唯一多分辨率图标（16~256px）
@@ -206,6 +219,16 @@ dotnet publish TempMonitor\TempMonitor.csproj -c Release -p:Platform=x64 -r win-
 - **Zero-VISA Bare-TCP SCPI for CMW500**: Communicates directly over raw TCP port `5025` (no NI-VISA installation required) querying `SENSe:LTE:SIGNaling1:RRCState?`; `IDLE` (or offline) logs red **`断开`**, while active connected states log green **`连接`**.
 - **Strict 4-Column Excel & UI Table**: Both UI and `.xlsx` (plus companion `.csv` backup) output strictly 4 columns: `Temp_MAX` | `Temp_MIN` | `ΔT` (live formula `=A-B`) | `CMW500连接状态`.
 - **Single-EXE Self-Contained Delivery**: Packages .NET 8 and Windows App SDK into **1 single `TempMonitor.exe`** (`win-x64`, ReadyToRun, compressed).
+
+### Screenshots (Simulated Run)
+
+**Live Monitor View** (30-second continuous polling with live KPI cards, 4-column log table, green `连接` & red `断开` RRC states):
+
+![TempMonitor Live Monitor View](doc/images/monitor-running.png)
+
+**Settings View** (Windows 11 Fluent SettingsCards for peak-`ΔT` image folder & Excel report path):
+
+![TempMonitor Settings View](doc/images/settings.png)
 
 ---
 
