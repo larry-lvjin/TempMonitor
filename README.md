@@ -24,7 +24,7 @@
 - **异步解析 + 最大 ΔT 单图保留**：后台异步解析热像图中的最高温/最低温并计算 `ΔT = Temp_MAX - Temp_MIN`，仅在默认目录 **`D:\TempMonitor图`** 保留 `ΔT` 最大的那 **1 张**热像图，其余非峰值图与临时图立即自动删除，避免磁盘膨胀。
 - **零依赖裸 TCP SCPI 查询 CMW500**：无需安装 NI-VISA，直接通过 TCP `5025` 端口查询 `SENSe:LTE:SIGNaling1:RRCState?`；`IDLE`（或断连）记为红色 **`断开`**，其余连接态记为绿色 **`连接`**。
 - **严格 4 列实时 Excel 输出**：界面表格与 Excel（`.xlsx` + 同步 `.csv` 备份）严格统一为 4 列：`Temp_MAX` | `Temp_MIN` | `ΔT`（动态公式 `=A-B`）| `CMW500连接状态`。
-- **内置发行与运行时安全守护（ReleaseGuard）**：无需自建授权服务器，内置 **360 天固定发行有效期** + **启动公共 HTTPS 联网校时（静默失败）** + **单次运行 72 小时单调上限（含休眠累计与安全收尾）** + **win-x64 自包含单 EXE 发布**。
+- **单 EXE 自包含发布**：支持 `win-x64` 自包含单文件打包（ReadyToRun + 单文件压缩），交付给测试机只需 1 个 `TempMonitor.exe`。
 
 ---
 
@@ -72,7 +72,7 @@
 ### 3.1 Fluke TiS55+ 硬件接口与 `.is2` 双引擎温度提取原理
 
 #### （1）为什么采用“机身自动捕获 + USB MTP / 共享目录”而非 PC 远程指令？
-根据 Fluke 官方 TiS55+/TiS75+ 用户手册与 EU Data Act 披露文档：
+根据 Fluke 官方 TiS55+/TiS75+ 用户手册与规格书：
 - TiS55+ **不支持** PC 远程控制命令（`Remote control operations: No`），也**不支持** USB 实时辐射视频流（视频流仅 TiS75+ 支持）。
 - TiS55+ 顶部 Mini-USB 口通过标准 **MTP（Media Transfer Protocol / Windows Portable Devices）** 暴露内部存储与 MicroSD 卡，同时支持 Wi-Fi **“保存图像到共享文件夹”** 和机身内置 **Auto Capture（自动捕获，支持 30 秒间隔连续拍摄 `.is2`）**。
 - 因此本程序通过 `MediaDevices` v2（`MediaDeviceManager.Instance.GetDevices()`）自动发现 Fluke MTP 设备（按名称/厂商/`VID_0F7E` 优先排序），递归扫描机身与 SD 卡存储并依据 `FullPath|Length|LastWriteTime` 去重，仅下载新产生的热像文件。
@@ -123,36 +123,9 @@ Fluke `.is2` 文件本质是一个标准 **ZIP 压缩包**，内部的 `*.gpbenc
 
 ---
 
-### 3.4 ReleaseGuard：360 天固定发行有效期与 72 小时单调守护原理
+### 3.4 WinUI 3 单 EXE 打包与无 MSVC 编译修复原理
 
-本机制完全内聚于项目内，**无需授权服务器、无需令牌/公钥/版本登记**：
-
-1. **构建期与正式发布期严格分离（`ReleaseGuard.targets` + `ReleaseStamp`）**：
-   - 依据 MSBuild 内置属性 `_IsPublishing == 'true'` 区分普通 `Build/F5` 与正式发布（VS 文件夹发布 / `dotnet publish`）。
-   - 正式发布编译前自动运行独立工具 `ReleaseStamp`（与主程序共用同一份 `PublicHttpsUtcClock.cs`），联网读取公共 HTTPS UTC，将 `FormalReleaseUtc` 与 `ExpiresAtUtc`（`+360 天 = 518,400 分钟`）写入程序集 `AssemblyMetadataAttribute`。
-   - **硬性约束**：发布阶段联网取时失败直接中止发布（绝不回退本机时间）；`RejectNoBuildProjectPublish` 与 `RejectProjectPublishOnly` 目标强制拒绝 `--no-build` 和 `PublishOnly` 复用旧产物；普通 F5/Build 不联网也不触碰发布目录。
-2. **启动前静默联网校时（`ReleaseStartupModuleInitializer` + `PublicHttpsUtcClock`）**：
-   - 通过 C# `[ModuleInitializer]` 在 `Main()` 和任何 WinUI 3 窗口构造之前执行校验；
-   - 顺序有限回退请求 4 个公共 HTTPS 结构化授时接口：
-     1. 淘宝 `https://acs.m.taobao.com/gw/mtop.common.getTimestamp/`
-     2. 苏宁 `https://f.m.suning.com/api/ct.do`
-     3. Cloudflare `https://www.cloudflare.com/cdn-cgi/trace`
-     4. TimeNow `https://time.now/developer/api/timezone/Etc/UTC`
-   - 保留系统默认 TLS 证书校验，禁用自动重定向（`AllowAutoRedirect = false`），拒收 `Age > 0` 的缓存响应，单源超时 `2.5s`、总预算 `8s`，不读取任意网站 HTTP `Date` 头。
-   - 仅当取时成功且满足 `FormalReleaseUtc <= 网络UTC < ExpiresAtUtc`（且窗口精确等于 360 天）时放行；断网、超时、篡改或到期均直接 `Environment.Exit(0)` **静默退出，无弹窗、不闪窗、不回退本机日期**。
-3. **单次 72 小时单调守护与休眠恢复校验（`SessionRuntimeGuard`）**：
-   - 启动通过时锁定本次运行上限：`AllowedRunDuration = min(72h, ExpiresAtUtc - startUtc)`（临近 360 天截止自动收敛）。
-   - 内部完全依赖硬件单调时钟 `Stopwatch`（`QueryPerformanceCounter`），**手动修改 Windows 系统日期无效**，同进程反复启停任务不重置 72 小时，界面不显示任何倒计时。
-   - 通过原生 Win32 API `powrprof.dll!PowerRegisterSuspendResumeNotification` 监听系统睡眠/休眠（`PBT_APMSUSPEND`）与唤醒（`PBT_APMRESUMEAUTOMATIC` / `PBT_APMRESUMESUSPEND`）：
-     - 休眠时间计入 72 小时；
-     - 唤醒后强制重新联网获取 UTC 并计算真实流逝时间 `max(monotonicElapsed, nowUtc - sessionStartUtc)`；若断网无法确认停顿时长、时钟倒退（>5s）或超过任一上限，立即判定到期。
-   - **安全收尾**：到期时立即禁止新采样，等待当前进行中的 MTP 下载 / SCPI 查询 / Excel 写入安全结束，最后刷盘保存 `.xlsx` & `.csv`（有界超时保护），关闭窗口后静默退出；重启软件可重新获得 72 小时窗口，但无法突破固定 360 天截止时间。
-
----
-
-### 3.5 WinUI 3 单 EXE 打包与无 MSVC 编译修复原理
-
-- **单 EXE 交付**：利用 Windows App SDK 1.7 原生单文件能力（`SelfContained=true`、`WindowsAppSDKSelfContained=true`、`PublishSingleFile=true`、`PublishReadyToRun=true`、`EnableCompressionInSingleFile=true`、`IncludeNativeLibrariesForSelfExtract=true`、`IncludeAllContentForSelfExtract=true`、`PublishTrimmed=false`），并在 `[ModuleInitializer]` 中预先设置 `MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY = AppContext.BaseDirectory`，最终输出目录仅交付 **1 个 `TempMonitor.exe`**（所有 `.pdb` 仅保留在内部 `obj/bin`，发布目录严格排除）。
+- **单 EXE 交付**：利用 Windows App SDK 1.7 原生单文件能力（`SelfContained=true`、`WindowsAppSDKSelfContained=true`、`PublishSingleFile=true`、`PublishReadyToRun=true`、`EnableCompressionInSingleFile=true`、`IncludeNativeLibrariesForSelfExtract=true`、`IncludeAllContentForSelfExtract=true`、`PublishTrimmed=false`），并在入口前设置 `MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY = AppContext.BaseDirectory`，最终输出目录仅交付 **1 个 `TempMonitor.exe`**（所有 `.pdb` 仅保留在内部 `obj/bin`，发布目录严格排除）。
 - **无 C++ MSVC 环境编译修复**：在 `.csproj` 中当 `!Exists('$(VsInstallRoot)\VC\Tools\MSVC')` 时为 `VCInstallPath32`/`VCInstallPath64`/`MsPdbCmfExeFullpath` 赋占位值，避免未安装 VS C++ 工作负载的纯 C# 机器在 Visual Studio 中触发 `GetLatestMSVCVersion` `DirectoryNotFoundException`。
 
 ---
@@ -176,16 +149,14 @@ TempMonitor/
     │   ├── Properties/
     │   │   ├── launchSettings.json      # Unpackaged 调试配置
     │   │   └── PublishProfiles/FolderProfile.pubxml  # VS 单 EXE 文件夹发布配置
-    │   ├── ReleaseGuard/                # 360天校时、72h单调守护、ReleaseStamp 与 MSBuild 目标
     │   └── Services/                    # WpdMtpService / ScreenOcrService / AcquisitionCoordinator
     ├── TempMonitor.Core/                # 纯 .NET 8 核心逻辑库（可独立单元测试）
     │   ├── Export/                      # ExcelTemperatureExporter / PeakDeltaTImageManager
     │   ├── Models/                      # TemperatureReading
     │   ├── Parsing/                     # ProtobufLiteReader / FlukeIs2Parser / ScreenHudOcrTextParser
     │   └── Scpi/                        # Cmw500ScpiClient
-    └── TempMonitor.Tests/               # xUnit 自动化单元测试（26 项全覆盖）
-        ├── FlukeCoreTests.cs
-        └── ReleaseGuardTests.cs
+    └── TempMonitor.Tests/               # xUnit 自动化单元测试
+        └── FlukeCoreTests.cs
 ```
 
 ---
@@ -203,13 +174,13 @@ TempMonitor/
 ```powershell
 cd src
 
-# 1. 运行全部 26 项单元测试
+# 1. 运行单元测试
 dotnet test TempMonitor.Tests\TempMonitor.Tests.csproj
 
-# 2. 本地 Debug 编译（不联网、不刷新发布目录）
+# 2. 本地 Debug 编译
 dotnet build TempMonitor\TempMonitor.csproj -p:Platform=x64 -c Debug
 
-# 3. 正式单 EXE 发布（自动联网写入 360 天 HTTPS UTC 印章，可自由指定 -o 输出目录）
+# 3. 单 EXE 正式发布（可自由指定 -o 输出目录）
 dotnet publish TempMonitor\TempMonitor.csproj -p:PublishProfile=FolderProfile
 # 或指定任意目录：
 dotnet publish TempMonitor\TempMonitor.csproj -c Release -p:Platform=x64 -r win-x64 -o D:\ReleaseOut
@@ -230,7 +201,7 @@ dotnet publish TempMonitor\TempMonitor.csproj -c Release -p:Platform=x64 -r win-
 - **Async Parsing & Peak-ΔT Single-Image Retention**: Evaluates `ΔT = Temp_MAX - Temp_MIN` on background threads, saves only the single highest-`ΔT` image in `D:\TempMonitor图`, and deletes all non-peak and temporary images immediately.
 - **Zero-VISA Bare-TCP SCPI for CMW500**: Communicates directly over raw TCP port `5025` (no NI-VISA installation required) querying `SENSe:LTE:SIGNaling1:RRCState?`; `IDLE` (or offline) logs red **`断开`**, while active connected states log green **`连接`**.
 - **Strict 4-Column Excel & UI Table**: Both UI and `.xlsx` (plus companion `.csv` backup) output strictly 4 columns: `Temp_MAX` | `Temp_MIN` | `ΔT` (live formula `=A-B`) | `CMW500连接状态`.
-- **Self-Contained ReleaseGuard Protection**: No external license server, tokens, or public keys — embeds a **360-day fixed release window** at formal publish time via public HTTPS UTC, silently verifies network UTC on every launch, enforces a **72-hour monotonic single-run limit** (sleep-aware with safe device/file shutdown), and delivers **1 single self-contained `win-x64` EXE**.
+- **Single-EXE Self-Contained Delivery**: Packages .NET 8 and Windows App SDK into **1 single `TempMonitor.exe`** (`win-x64`, ReadyToRun, compressed).
 
 ---
 
@@ -288,12 +259,7 @@ dotnet publish TempMonitor\TempMonitor.csproj -c Release -p:Platform=x64 -r win-
 - **`PeakDeltaTImageManager`**: Thread-safely tracks session maximum `ΔT`. Only when a new capture strictly beats `_bestDeltaT` is the prior `MaxDeltaT_*` file removed and the new peak image written to `D:\TempMonitor图`. Every non-peak and staged source image is deleted immediately.
 - **`ExcelTemperatureExporter`**: Writes a single-sheet 4-column `.xlsx` (`Temp_MAX`, `Temp_MIN`, `ΔT` via `=IF(AND(ISNUMBER(A2),ISNUMBER(B2)),A2-B2,"--")`, `CMW500连接状态`) to a hidden `.writing.xlsx` temp file and atomically replaces the target with `File.Move(overwrite: true)`. If the workbook is locked open in Excel, a timestamped snapshot and a UTF-8 BOM `.csv` backup are written so zero samples are lost.
 
-### 3.4 ReleaseGuard (360-Day Fixed Validity & 72-Hour Monotonic Limit)
-- **Publish-Time Network Stamping (`ReleaseGuard.targets` + `ReleaseStamp`)**: Activated **only** when `_IsPublishing == 'true'` (VS Folder Publish or `dotnet publish`). Runs `ReleaseStamp` using the exact same `PublicHttpsUtcClock` to embed `FormalReleaseUtc` and `ExpiresAtUtc` (`+360 days = 518,400 min`) into `AssemblyMetadataAttribute`. Fails the publish with no local-clock fallback if network UTC is unavailable, and explicitly rejects `--no-build` and `PublishOnly`.
-- **Silent Startup UTC Verification (`[ModuleInitializer]` + `PublicHttpsUtcClock`)**: Runs before `Main()` or any UI window is created. Queries four public HTTPS structured time endpoints in sequence (Taobao `mtop.common.getTimestamp`, Suning `ct.do`, Cloudflare `cdn-cgi/trace`, `time.now` UTC) with default OS TLS validation, `AllowAutoRedirect = false`, `Age > 0` cache rejection, 2.5s per-source timeout, and 8s total budget. Exits silently (`Environment.Exit(0)`) if offline, timed out, tampered, or outside `[FormalReleaseUtc, ExpiresAtUtc)`.
-- **72-Hour Monotonic Single-Run Guard (`SessionRuntimeGuard`)**: Locks `AllowedRunDuration = min(72h, ExpiresAtUtc - startUtc)` using monotonic `Stopwatch` ticks (immune to local system date changes). Registers native Win32 `powrprof.dll!PowerRegisterSuspendResumeNotification` callbacks so system sleep/hibernation time counts toward the 72h cap and wake-up forces network UTC re-verification. On expiry, blocks new acquisitions, waits cleanly for in-flight MTP/SCPI/Excel I/O, flushes the final `.xlsx`/`.csv`, and exits silently.
-
-### 3.5 Single-EXE WinUI 3 Packaging & No-MSVC VS Compatibility
+### 3.4 Single-EXE WinUI 3 Packaging & No-MSVC VS Compatibility
 - Combines Windows App SDK 1.7 `PublishSingleFile=true`, `SelfContained=true`, `WindowsAppSDKSelfContained=true`, `PublishReadyToRun=true`, `EnableCompressionInSingleFile=true`, `IncludeNativeLibrariesForSelfExtract=true`, `IncludeAllContentForSelfExtract=true`, and `PublishTrimmed=false` with `MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY` initialization to deliver **1 single `TempMonitor.exe`** with all `.pdb` files excluded from publish output (retained internally in `obj/bin`).
 - Guards `VCInstallPath32`/`VCInstallPath64`/`MsPdbCmfExeFullpath` when `$(VsInstallRoot)\VC\Tools\MSVC` is absent so pure C# Visual Studio installations without the C++ workload build cleanly without `GetLatestMSVCVersion` errors.
 
@@ -304,12 +270,12 @@ dotnet publish TempMonitor\TempMonitor.csproj -c Release -p:Platform=x64 -r win-
 ```powershell
 cd src
 
-# Run all 26 unit tests (Core parsing, Excel, Peak-ΔT retention, ReleaseGuard boundaries & sleep/resume)
+# Run unit tests
 dotnet test TempMonitor.Tests\TempMonitor.Tests.csproj
 
-# Local Debug build (offline, no publish artifacts modified)
+# Local Debug build
 dotnet build TempMonitor\TempMonitor.csproj -p:Platform=x64 -c Debug
 
-# Formal single-EXE win-x64 publish (embeds live 360-day public HTTPS UTC window)
+# Single-EXE win-x64 publish
 dotnet publish TempMonitor\TempMonitor.csproj -p:PublishProfile=FolderProfile
 ```
