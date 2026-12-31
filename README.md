@@ -99,7 +99,6 @@ Fluke `.is2` 文件本质是一个标准 **ZIP 压缩包**，内部的 `*.gpbenc
 
 ### 3.2 R&S CMW500 裸 TCP SCPI 与 RRC 状态判定原理
 
-- **无 NI-VISA 依赖**：`Cmw500ScpiClient` 直接使用 .NET `TcpClient`（`NoDelay = true`，默认端口 `5025`，操作超时 4 秒），兼容标准 VISA 字符串（如 `TCPIP0::172.29.0.3::INSTR`、`TCPIP0::169.254.117.127::INSTR`）及裸 `IP[:Port]`。
 - **连接检测**：点击 `Connect` 时发送 `*IDN?\n` 确认仪表示份并立即读取当前 RRC 状态。
 - **周期状态查询**：每 30 秒发送 `SENSe:LTE:SIGNaling1:RRCState?\n` 并按行读取响应，做大写归一化与严格判定：
 
@@ -252,7 +251,6 @@ dotnet publish TempMonitor\TempMonitor.csproj -c Release -p:Platform=x64 -r win-
 - **WinRT OCR Fallback (`ScreenOcrService` + `ScreenHudOcrTextParser`)**: Every camera-captured `.is2` embeds `Thumbnails/*.jpg` (an exact capture of the camera's LCD HUD). When reading standalone `.jpg` files or falling back from an unknown firmware variant, Windows' built-in `Windows.Media.Ocr.OcrEngine` parses on-screen Chinese/English readings (`最大`/`MAX`, `最小`/`MIN`, `°C`).
 
 ### 3.2 R&S CMW500 Bare-TCP SCPI RRC State Monitoring
-- `Cmw500ScpiClient` parses `TCPIP0::<ip>[::<port>]::INSTR` (or plain `host[:port]`) and opens a raw `TcpClient` (`NoDelay = true`, port `5025`, 4s timeout) with zero NI-VISA dependency.
 - `Connect` verifies `*IDN?` and fetches initial `SENSe:LTE:SIGNaling1:RRCState?`.
 - Every 30 seconds, `SENSe:LTE:SIGNaling1:RRCState?` is normalized: `IDLE`, `OFF`, `NAV`, empty responses, or communication failures resolve to **Red `断开`** (`#DC2626`); active connected states (`CONN`, `CONNECTED`, `CEST`, etc.) resolve to **Green `连接`** (`#16A34A`).
 
