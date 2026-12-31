@@ -1,0 +1,12 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="ARM64" />
+  </Configurations>
+  <Project Path="TempMonitor/TempMonitor.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+    <Platform Solution="*|ARM64" Project="ARM64" />
+  </Project>
+  <Project Path="TempMonitor.Core/TempMonitor.Core.csproj" />
+  <Project Path="TempMonitor.Tests/TempMonitor.Tests.csproj" />
+</Solution>

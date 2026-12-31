@@ -1,0 +1,317 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="TempMonitor.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:TempMonitor.Core.Models"
+    xmlns:conv="using:TempMonitor.Converters"
+    Title="TempMonitorV1.0">
+
+    <!-- Transparent root so Windows 11 Mica Alt backdrop shows through -->
+    <Grid x:Name="RootGrid" Background="Transparent" RequestedTheme="Dark">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="44" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Custom Fluent TitleBar (ExtendsContentIntoTitleBar = true) -->
+        <Grid x:Name="AppTitleBar" Grid.Row="0" Background="Transparent" Padding="16,0,140,0">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <Border Background="#FFC20E" CornerRadius="5" Width="22" Height="22">
+                    <FontIcon Glyph="&#xE9CA;" FontFamily="Segoe Fluent Icons" FontSize="12" Foreground="#111827" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="{x:Bind Title}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse x:Name="TitleStatusDot" Width="7" Height="7" Fill="#94A3B8" VerticalAlignment="Center" />
+                        <TextBlock x:Name="TitleStatusText" Text="待机" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+
+        <!-- Left NavigationView matching Windows 11 Fluent Settings style -->
+        <NavigationView x:Name="NavView"
+                        Grid.Row="1"
+                        Background="Transparent"
+                        PaneDisplayMode="Left"
+                        IsBackButtonVisible="Collapsed"
+                        IsPaneToggleButtonVisible="False"
+                        IsSettingsVisible="False"
+                        OpenPaneLength="200"
+                        SelectionChanged="NavView_SelectionChanged">
+
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="NavMonitorItem" Content="实时监控" Tag="Monitor" IsSelected="True">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE9D9;" FontFamily="Segoe Fluent Icons" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="NavSettingsItem" Content="设置" Tag="Settings">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE713;" FontFamily="Segoe Fluent Icons" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+
+            <NavigationView.PaneFooter>
+                <Border Margin="12,0,12,14"
+                        Padding="12,10"
+                        CornerRadius="8"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="CMW500" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="SidebarCmwStateText" Text="未连接" FontSize="14" FontWeight="SemiBold" Foreground="#94A3B8" />
+                        <TextBlock x:Name="SidebarCountText" Text="0 条记录" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+            </NavigationView.PaneFooter>
+
+            <!-- Content Area -->
+            <Grid Padding="28,12,28,24">
+
+                <!-- ==================== VIEW 1: 实时监控 (极简 4 指标 + 4 列表格) ==================== -->
+                <Grid x:Name="MonitorView" RowSpacing="18">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Top Bar: CMW500 VISA Card + Connect & Start (replaces "实时监控" heading) -->
+                    <Border Grid.Row="0"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="18,12">
+                        <Grid ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="270" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <FontIcon Grid.Column="0" Glyph="&#xE703;" FontFamily="Segoe Fluent Icons" FontSize="18" VerticalAlignment="Center" />
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock Text="CMW500 VISA 地址" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock x:Name="CountdownText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="#F59E0B" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <ComboBox x:Name="CmwVisaComboBox" Grid.Column="2" IsEditable="True" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+
+                            <Button x:Name="ConnectButton" Grid.Column="3" Click="ConnectButton_Click" Padding="18,8" CornerRadius="6" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <FontIcon Glyph="&#xE703;" FontFamily="Segoe Fluent Icons" FontSize="13.5" />
+                                    <TextBlock x:Name="ConnectLabel" Text="Connect" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button x:Name="StartStopButton" Grid.Column="4" Style="{StaticResource AccentButtonStyle}" Click="StartStopButton_Click" Padding="22,8" CornerRadius="6" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <FontIcon x:Name="StartStopIcon" Glyph="&#xE768;" FontFamily="Segoe Fluent Icons" FontSize="13.5" />
+                                    <TextBlock x:Name="StartStopLabel" Text="Start" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <!-- 4 Fluent KPI Cards -->
+                    <Grid Grid.Row="1" ColumnSpacing="14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="18,16">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Temp_MAX" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock x:Name="MaxTempValueText" Text="--.-" FontSize="32" FontWeight="SemiBold" Foreground="#F87171" />
+                                    <TextBlock Text="°C" FontSize="15" VerticalAlignment="Bottom" Margin="0,0,0,6" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="1"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="18,16">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Temp_MIN" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock x:Name="MinTempValueText" Text="--.-" FontSize="32" FontWeight="SemiBold" Foreground="#60A5FA" />
+                                    <TextBlock Text="°C" FontSize="15" VerticalAlignment="Bottom" Margin="0,0,0,6" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="18,16">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="ΔT" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock x:Name="DeltaTempValueText" Text="--.-" FontSize="32" FontWeight="SemiBold" Foreground="#FBBF24" />
+                                    <TextBlock Text="°C" FontSize="15" VerticalAlignment="Bottom" Margin="0,0,0,6" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="CmwStatusCardBorder"
+                                Grid.Column="3"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="18,16">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="CMW500连接状态" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="CmwStatusValueText" Text="未连接" FontSize="32" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Strictly 4-Column Data Table Card -->
+                    <Border Grid.Row="2"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <Border Grid.Row="0" Background="{ThemeResource SubtleFillColorSecondaryBrush}" Padding="20,12" CornerRadius="8,8,0,0">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Temp_MAX" FontWeight="SemiBold" FontSize="13.5" HorizontalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="Temp_MIN" FontWeight="SemiBold" FontSize="13.5" HorizontalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="ΔT" FontWeight="SemiBold" FontSize="13.5" HorizontalAlignment="Center" />
+                                    <TextBlock Grid.Column="3" Text="CMW500连接状态" FontWeight="SemiBold" FontSize="13.5" HorizontalAlignment="Center" />
+                                </Grid>
+                            </Border>
+
+                            <ListView x:Name="ReadingsListView"
+                                      Grid.Row="1"
+                                      SelectionMode="None"
+                                      IsItemClickEnabled="False">
+                                <ListView.ItemContainerStyle>
+                                    <Style TargetType="ListViewItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="MinHeight" Value="40" />
+                                        <Setter Property="Padding" Value="20,2" />
+                                    </Style>
+                                </ListView.ItemContainerStyle>
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="models:TemperatureReading">
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{x:Bind MaxTempText}" FontSize="13.5" FontWeight="SemiBold" Foreground="#F87171" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind MinTempText}" FontSize="13.5" FontWeight="SemiBold" Foreground="#60A5FA" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="{x:Bind DeltaTempText}" FontSize="13.5" FontWeight="SemiBold" Foreground="#FBBF24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="3" Text="{x:Bind Cmw500StatusText}" FontSize="13.5" FontWeight="Bold" Foreground="{x:Bind conv:StatusBrushHelper.FromConnected(Cmw500Connected)}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- ==================== VIEW 2: 设置 (Fluent SettingsCard 堆叠风格) ==================== -->
+                <ScrollViewer x:Name="SettingsView" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="18" MaxWidth="920" HorizontalAlignment="Left" Padding="0,0,12,24">
+
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="设置" FontSize="26" FontWeight="SemiBold" />
+                            <TextBlock Text="配置最大 ΔT 保留目录与 Excel 报告输出路径" FontSize="12.5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+
+                        <!-- Group 1: Output & Storage -->
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="图像保留与报告输出" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="2,0,0,2" />
+
+                            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="20,14">
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="330" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="&#xE8B7;" FontFamily="Segoe Fluent Icons" FontSize="18" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock Text="最大 ΔT 图像目录" FontSize="14" FontWeight="SemiBold" />
+                                        <TextBlock Text="默认 D:\TempMonitor图，仅保留 ΔT 最大的一张热像图，其余不保留" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="ImageFolderTextBox" Text="D:\TempMonitor图" FontSize="12" />
+                                        <Button Grid.Column="1" Content="选择…" Click="BrowseImageFolderButton_Click" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="20,14">
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="330" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="&#xE8A5;" FontFamily="Segoe Fluent Icons" FontSize="18" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock Text="Excel 报告输出路径" FontSize="14" FontWeight="SemiBold" />
+                                        <TextBlock Text="仅输出 4 列：Temp_MAX、Temp_MIN、ΔT、CMW500连接状态" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <Grid Grid.Column="2" ColumnSpacing="6" VerticalAlignment="Center">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="ExcelPathTextBox" FontSize="12" />
+                                        <Button Grid.Column="1" Content="更改…" Click="BrowseExcelPathButton_Click" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
+                    </StackPanel>
+                </ScrollViewer>
+
+            </Grid>
+        </NavigationView>
+    </Grid>
+</Window>

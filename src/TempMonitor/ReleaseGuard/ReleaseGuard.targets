@@ -1,0 +1,125 @@
+<Project>
+  <PropertyGroup>
+    <_LocalReleaseGuardDir>$(MSBuildThisFileDirectory)</_LocalReleaseGuardDir>
+    <FormalReleaseValidityDays>360</FormalReleaseValidityDays>
+    <FormalReleaseValidityMinutes>518400</FormalReleaseValidityMinutes>
+
+    <!-- Keep portable PDBs only in internal obj/bin; exclude all PDBs from publish output. -->
+    <DebugType>portable</DebugType>
+    <DebugSymbols>true</DebugSymbols>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <IncludeSymbolsInSingleFile>false</IncludeSymbolsInSingleFile>
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
+
+    <!-- Formal publish detection relies ONLY on MSBuild's _IsPublishing flag so F5/Build never hits the network or touches publish output. -->
+    <_ProjectFormalPublish Condition="'$(_IsPublishing)' == 'true'">true</_ProjectFormalPublish>
+    <_ProjectFormalPublish Condition="'$(_IsPublishing)' != 'true'">false</_ProjectFormalPublish>
+  </PropertyGroup>
+
+  <!-- Single-EXE self-contained hardening active on formal publish (dotnet publish or VS Folder Publish). -->
+  <PropertyGroup Condition="'$(_ProjectFormalPublish)' == 'true'">
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <WindowsAppSdkUndockedRegFreeWinRTInitialize>true</WindowsAppSdkUndockedRegFreeWinRTInitialize>
+    <!-- Keep PublishTrimmed=false to preserve XAML/WinRT bindings and ClosedXML reflection. -->
+    <PublishTrimmed>false</PublishTrimmed>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Exclude nested ReleaseStamp tool and targets file from host project compilation/publish. -->
+    <Compile Remove="ReleaseGuard\ReleaseStamp\**\*.cs" />
+    <None Remove="ReleaseGuard\ReleaseStamp\**" />
+    <Content Remove="ReleaseGuard\ReleaseStamp\**" />
+    <EmbeddedResource Remove="ReleaseGuard\ReleaseStamp\**" />
+    <Page Remove="ReleaseGuard\ReleaseStamp\**" />
+    <None Remove="ReleaseGuard\ReleaseGuard.targets" />
+    <Content Remove="ReleaseGuard\ReleaseGuard.targets" />
+  </ItemGroup>
+
+  <Target Name="StampProjectReleaseWindow"
+          BeforeTargets="CoreGenerateAssemblyInfo;GetAssemblyAttributes;CoreCompile">
+    <Error Condition="'$(GenerateAssemblyInfo)' == 'false'"
+           Text="Startup release validation requires generated assembly metadata." />
+
+    <!-- Ordinary F5/Build: do not hit network at build time; embed non-formal local window so runtime HTTPS UTC check works during dev. -->
+    <PropertyGroup Condition="'$(_ProjectFormalPublish)' != 'true'">
+      <_FormalReleaseUtc>$([System.DateTimeOffset]::UtcNow.AddMinutes(-5).ToString('O'))</_FormalReleaseUtc>
+      <_FormalExpiresAtUtc>$([System.DateTimeOffset]::Parse('$(_FormalReleaseUtc)').AddMinutes(518400).ToString('O'))</_FormalExpiresAtUtc>
+      <_StampOrigin>non-formal local dev build</_StampOrigin>
+    </PropertyGroup>
+
+    <!-- Formal publish: MUST fetch public HTTPS UTC via shared PublicHttpsUtcClock; failure aborts publish with no local fallback. -->
+    <PropertyGroup Condition="'$(_ProjectFormalPublish)' == 'true'">
+      <_ReleaseStampProject>$(_LocalReleaseGuardDir)ReleaseStamp\ReleaseStamp.csproj</_ReleaseStampProject>
+      <_ReleaseStampAssembly>$(_LocalReleaseGuardDir)ReleaseStamp\bin\Release\net8.0\ReleaseStamp.dll</_ReleaseStampAssembly>
+    </PropertyGroup>
+
+    <Exec Condition="'$(_ProjectFormalPublish)' == 'true'"
+          Command="dotnet build &quot;$(_ReleaseStampProject)&quot; -c Release --nologo -v q"
+          StandardOutputImportance="Low"
+          StandardErrorImportance="High" />
+
+    <Exec Condition="'$(_ProjectFormalPublish)' == 'true'"
+          Command="dotnet &quot;$(_ReleaseStampAssembly)&quot;"
+          ConsoleToMsBuild="true"
+          IgnoreExitCode="true"
+          StandardOutputImportance="Low"
+          StandardErrorImportance="High">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_ReleaseStampOutput" />
+      <Output TaskParameter="ExitCode" PropertyName="_ReleaseStampExitCode" />
+    </Exec>
+
+    <Error Condition="'$(_ProjectFormalPublish)' == 'true' and '$(_ReleaseStampExitCode)' != '0'"
+           Text="Formal publish could not read public HTTPS UTC (stamp tool exit code $(_ReleaseStampExitCode)); publish aborted with no local-clock fallback." />
+
+    <PropertyGroup Condition="'$(_ProjectFormalPublish)' == 'true'">
+      <_StampLines>$(_ReleaseStampOutput.Replace('%0D', '').Replace('%0A', ';'))</_StampLines>
+      <_FormalReleaseUtc>$(_StampLines.Split(';')[0])</_FormalReleaseUtc>
+      <_FormalExpiresAtUtc>$(_StampLines.Split(';')[1])</_FormalExpiresAtUtc>
+      <_FormalReleaseStampedFromNetwork>true</_FormalReleaseStampedFromNetwork>
+      <_StampOrigin>public HTTPS UTC (360d)</_StampOrigin>
+    </PropertyGroup>
+
+    <Error Condition="'$(_ProjectFormalPublish)' == 'true' and ('$(_FormalReleaseUtc)' == '' or '$(_FormalExpiresAtUtc)' == '')"
+           Text="Formal publish produced empty UTC release metadata; publish aborted (no local-clock fallback)." />
+
+    <ItemGroup>
+      <AssemblyMetadata Remove="FormalReleaseUtc;ExpiresAtUtc" />
+      <AssemblyMetadata Include="FormalReleaseUtc" Value="$(_FormalReleaseUtc)" />
+      <AssemblyMetadata Include="ExpiresAtUtc" Value="$(_FormalExpiresAtUtc)" />
+    </ItemGroup>
+
+    <Message Importance="High"
+             Text="[ReleaseWindow] FormalReleaseUtc=$(_FormalReleaseUtc) ExpiresAtUtc=$(_FormalExpiresAtUtc) ($(_StampOrigin))" />
+  </Target>
+
+  <Target Name="RejectNoBuildProjectPublish" BeforeTargets="PrepareForPublish">
+    <Error Condition="'$(NoBuild)' == 'true'"
+           Text="Formal publish forbids --no-build; a fresh build is required to embed fresh public HTTPS UTC." />
+  </Target>
+
+  <Target Name="RejectProjectPublishOnly" BeforeTargets="SetGenerateManifests;PublishBuild;PublishOnly">
+    <Error Text="PublishOnly reuses a previous build; use Visual Studio Folder Publish or dotnet publish so a fresh network UTC window is embedded." />
+  </Target>
+
+  <Target Name="VerifyProjectReleaseStamped"
+          Condition="'$(_ProjectFormalPublish)' == 'true'"
+          BeforeTargets="PrepareForPublish">
+    <Error Condition="'$(_FormalReleaseStampedFromNetwork)' != 'true' or '$(_FormalReleaseUtc)' == '' or '$(_FormalExpiresAtUtc)' == ''"
+           Text="Formal publish is missing a network-UTC release window; publish aborted." />
+  </Target>
+
+  <Target Name="ExcludePdbsFromProjectPublish"
+          AfterTargets="ComputeFilesToPublish"
+          BeforeTargets="GenerateSingleFileBundle;CopyFilesToPublishDirectory">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+</Project>

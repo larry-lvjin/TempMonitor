@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TempMonitor.Core\TempMonitor.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Share the exact same ReleaseGuard source files used by formal publish and app runtime -->
+  <ItemGroup>
+    <Compile Include="..\TempMonitor\ReleaseGuard\PublicHttpsUtcClock.cs" Link="ReleaseGuard\PublicHttpsUtcClock.cs" />
+    <Compile Include="..\TempMonitor\ReleaseGuard\SessionRuntimeGuard.cs" Link="ReleaseGuard\SessionRuntimeGuard.cs" />
+    <Compile Include="..\TempMonitor\ReleaseGuard\ReleaseStartupGate.cs" Link="ReleaseGuard\ReleaseStartupGate.cs" />
+  </ItemGroup>
+</Project>
