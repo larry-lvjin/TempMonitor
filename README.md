@@ -89,7 +89,11 @@ Fluke `.is2` 文件本质是一个标准 **ZIP 压缩包**，内部的 `*.gpbenc
 2. **`Images/Main/IR.data` + `CalibrationData.gpbenc`（Ti300 / Ti480P 等经典架构）**：
    - 读取 `IR.data` 第 0 行零填充 Protobuf 帧头，根据 `rangeNo = 511 - flags` 匹配对应量程的分段二次标定曲线 $\text{counts} = aT^2 + bT + c$；
    - 严格还原 SmartView 在辐射计数域中的发射率与背景反射补偿：
-     $$S_{\text{obj}} = \operatorname{round}\!\left(\frac{S_{\text{raw}} - (1 - \varepsilon_{\text{eff}})\cdot \operatorname{round}(S(T_{\text{bg}}))}{\varepsilon_{\text{eff}}}\right)$$
+
+     $$
+     S_{\mathrm{obj}} = \mathrm{round}\left(\frac{S_{\mathrm{raw}} - (1 - \varepsilon_{\mathrm{eff}})\cdot \mathrm{round}(S(T_{\mathrm{bg}}))}{\varepsilon_{\mathrm{eff}}}\right)
+     $$
+
      再通过求根公式反解像素温度并按量程硬限幅。
 
 #### （3）Windows 内置 OCR 屏幕读数兜底（`ScreenOcrService` + `ScreenHudOcrTextParser`）
